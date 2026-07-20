@@ -1,0 +1,747 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgcrypto]
+}
+
+// =============================================================================
+// Enums
+// =============================================================================
+
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  DISABLED
+}
+
+enum Plan {
+  FREE
+  STARTER
+  PRO
+  ENTERPRISE
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PROCESSING
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum InventoryMovementType {
+  IN
+  OUT
+  ADJUSTMENT
+  RESERVE
+  RELEASE
+  FULFILL
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+
+enum ProductStatus {
+  ACTIVE
+  DRAFT
+  ARCHIVED
+}
+
+enum ApprovalEntityType {
+  ORDER
+}
+
+enum ApprovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ApprovalDecisionType {
+  APPROVED
+  REJECTED
+}
+
+enum AiMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+// =============================================================================
+// Core tenant models
+// =============================================================================
+
+model Organization {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  slug      String   @unique
+  logoUrl   String?  @map("logo_url")
+  plan      Plan     @default(FREE)
+  timezone  String   @default("Asia/Bangkok")
+  currency  String   @default("THB")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  users              User[]
+  branches           Branch[]
+  invitations        Invitation[]
+  customers          Customer[]
+  categories         Category[]
+  products           Product[]
+  inventories        Inventory[]
+  inventoryMovements InventoryMovement[]
+  orders             Order[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  attachments        Attachment[]
+  activityLogs       ActivityLog[]
+  approvalWorkflows  ApprovalWorkflow[]
+  approvalRequests   ApprovalRequest[]
+  outboxEvents       OutboxEvent[]
+  aiConversations    AiConversation[]
+
+  @@map("organizations")
+}
+
+model User {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  email          String
+  passwordHash   String     @map("password_hash")
+  firstName      String     @map("first_name")
+  lastName       String     @map("last_name")
+  role           Role       @default(STAFF)
+  status         UserStatus @default(ACTIVE)
+  avatarUrl      String?    @map("avatar_url")
+  lastLoginAt    DateTime?  @map("last_login_at")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+
+  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  refreshTokens      RefreshToken[]
+  userBranches       UserBranch[]
+  invitationsSent    Invitation[]         @relation("InvitedBy")
+  customerNotes      CustomerNote[]
+  ordersCreated      Order[]              @relation("OrderCreatedBy")
+  ordersApproved     Order[]              @relation("OrderApprovedBy")
+  ordersRejected     Order[]              @relation("OrderRejectedBy")
+  orderStatusChanges OrderStatusHistory[]
+  inventoryMovements InventoryMovement[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  attachments        Attachment[]
+  activityLogs       ActivityLog[]
+  approvalRequests   ApprovalRequest[]  @relation("ApprovalRequestedBy")
+  approvalFinalized  ApprovalRequest[]  @relation("ApprovalFinalizedBy")
+  approvalDecisions  ApprovalDecision[]
+  aiConversations    AiConversation[]
+  aiMessages         AiMessage[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId])
+  @@map("users")
+}
+
+model RefreshToken {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @map("token_hash")
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdByIp String?   @map("created_by_ip")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("refresh_tokens")
+}
+
+model Invitation {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  email          String
+  role           Role      @default(STAFF)
+  token          String    @unique
+  expiresAt      DateTime  @map("expires_at")
+  acceptedAt     DateTime? @map("accepted_at")
+  invitedById    String    @map("invited_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation("InvitedBy", fields: [invitedById], references: [id])
+
+  @@index([organizationId])
+  @@index([email])
+  @@map("invitations")
+}
+
+model Branch {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String
+  code           String
+  address        String?
+  city           String?
+  phone          String?
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userBranches       UserBranch[]
+  customers          Customer[]
+  inventories        Inventory[]
+  inventoryMovements InventoryMovement[]
+  orders             Order[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId])
+  @@map("branches")
+}
+
+model UserBranch {
+  organizationId String @map("organization_id") @db.Uuid
+  userId         String @map("user_id") @db.Uuid
+  branchId       String @map("branch_id") @db.Uuid
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+  @@index([organizationId])
+  @@map("user_branches")
+}
+
+// =============================================================================
+// CRM
+// =============================================================================
+
+model Customer {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  branchId       String?        @map("branch_id") @db.Uuid
+  customerCode   String         @map("customer_code")
+  name           String
+  companyName    String?        @map("company_name")
+  email          String?
+  phone          String?
+  address        String?
+  taxId          String?        @map("tax_id")
+  customerType   CustomerType   @default(INDIVIDUAL) @map("customer_type")
+  status         CustomerStatus @default(ACTIVE)
+  deletedAt      DateTime?      @map("deleted_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  notes        CustomerNote[]
+  orders       Order[]
+
+  @@unique([organizationId, customerCode])
+  @@index([organizationId])
+  @@index([organizationId, status])
+  @@index([organizationId, email])
+  @@index([organizationId, deletedAt])
+  @@map("customers")
+}
+
+model CustomerNote {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  customerId     String   @map("customer_id") @db.Uuid
+  authorId       String   @map("author_id") @db.Uuid
+  body           String
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  author   User     @relation(fields: [authorId], references: [id])
+
+  @@index([organizationId])
+  @@index([customerId])
+  @@map("customer_notes")
+}
+
+// =============================================================================
+// Catalog & Inventory
+// =============================================================================
+
+model Category {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String
+  description    String?
+  parentId       String?   @map("parent_id") @db.Uuid
+  deletedAt      DateTime? @map("deleted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent       Category?    @relation("CategoryTree", fields: [parentId], references: [id])
+  children     Category[]   @relation("CategoryTree")
+  products     Product[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+  @@index([organizationId, deletedAt])
+  @@map("categories")
+}
+
+model Product {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  categoryId     String?       @map("category_id") @db.Uuid
+  sku            String
+  name           String
+  description    String?
+  unit           String        @default("unit")
+  costPrice      Decimal       @default(0) @map("cost_price") @db.Decimal(12, 2)
+  sellPrice      Decimal       @default(0) @map("sell_price") @db.Decimal(12, 2)
+  imageUrl       String?       @map("image_url")
+  status         ProductStatus @default(DRAFT)
+  deletedAt      DateTime?     @map("deleted_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  category           Category?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  images             ProductImage[]
+  inventories        Inventory[]
+  inventoryMovements InventoryMovement[]
+  orderItems         OrderItem[]
+
+  @@unique([organizationId, sku])
+  @@index([organizationId])
+  @@index([organizationId, name])
+  @@index([organizationId, status])
+  @@index([organizationId, deletedAt])
+  @@map("products")
+}
+
+model ProductImage {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  url            String
+  position       Int      @default(0)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([productId])
+  @@map("product_images")
+}
+
+model Inventory {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  branchId        String   @map("branch_id") @db.Uuid
+  quantityOnHand  Int      @default(0) @map("quantity_on_hand")
+  reservedQuantity Int     @default(0) @map("reserved_quantity")
+  reorderLevel    Int      @default(0) @map("reorder_level")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, branchId])
+  @@index([organizationId])
+  @@map("inventories")
+}
+
+model InventoryMovement {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String                @map("organization_id") @db.Uuid
+  productId      String                @map("product_id") @db.Uuid
+  branchId       String                @map("branch_id") @db.Uuid
+  orderId        String?               @map("order_id") @db.Uuid
+  type           InventoryMovementType
+  quantity       Int
+  quantityBefore Int                   @map("quantity_before")
+  quantityAfter  Int                   @map("quantity_after")
+  reservedBefore Int                   @default(0) @map("reserved_before")
+  reservedAfter  Int                   @default(0) @map("reserved_after")
+  reason         String?
+  reference      String?
+  createdById    String                @map("created_by_id") @db.Uuid
+  createdAt      DateTime              @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  order        Order?       @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdBy    User         @relation(fields: [createdById], references: [id])
+
+  @@index([organizationId])
+  @@index([productId, branchId])
+  @@index([orderId])
+  @@map("inventory_movements")
+}
+
+// =============================================================================
+// Orders
+// =============================================================================
+
+model Order {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String      @map("organization_id") @db.Uuid
+  branchId        String      @map("branch_id") @db.Uuid
+  customerId      String      @map("customer_id") @db.Uuid
+  orderNumber     String      @map("order_number")
+  status          OrderStatus @default(DRAFT)
+  subtotal        Decimal     @default(0) @db.Decimal(12, 2)
+  discountAmount  Decimal     @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  taxRate         Decimal     @default(0) @map("tax_rate") @db.Decimal(5, 2)
+  taxAmount       Decimal     @default(0) @map("tax_amount") @db.Decimal(12, 2)
+  total           Decimal     @default(0) @db.Decimal(12, 2)
+  currency        String      @default("THB")
+  notes           String?
+  createdById     String      @map("created_by_id") @db.Uuid
+  approvedById    String?     @map("approved_by_id") @db.Uuid
+  approvedAt      DateTime?   @map("approved_at")
+  rejectedById    String?     @map("rejected_by_id") @db.Uuid
+  rejectedAt      DateTime?   @map("rejected_at")
+  cancelledAt     DateTime?   @map("cancelled_at")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch             Branch               @relation(fields: [branchId], references: [id])
+  customer           Customer             @relation(fields: [customerId], references: [id])
+  createdBy          User                 @relation("OrderCreatedBy", fields: [createdById], references: [id])
+  approvedBy         User?                @relation("OrderApprovedBy", fields: [approvedById], references: [id])
+  rejectedBy         User?                @relation("OrderRejectedBy", fields: [rejectedById], references: [id])
+  items              OrderItem[]
+  statusHistory      OrderStatusHistory[]
+  inventoryMovements InventoryMovement[]
+
+  @@unique([organizationId, orderNumber])
+  @@index([organizationId])
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+  @@index([branchId])
+  @@index([customerId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id            String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  orderId       String  @map("order_id") @db.Uuid
+  productId     String  @map("product_id") @db.Uuid
+  skuSnapshot   String  @map("sku_snapshot")
+  nameSnapshot  String  @map("name_snapshot")
+  quantity      Int
+  unitPrice     Decimal @map("unit_price") @db.Decimal(12, 2)
+  lineSubtotal  Decimal @map("line_subtotal") @db.Decimal(12, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([organizationId])
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  orderId        String       @map("order_id") @db.Uuid
+  fromStatus     OrderStatus? @map("from_status")
+  toStatus       OrderStatus  @map("to_status")
+  changedById    String       @map("changed_by_id") @db.Uuid
+  comment        String?
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  changedBy User  @relation(fields: [changedById], references: [id])
+
+  @@index([organizationId])
+  @@index([orderId])
+  @@map("order_status_history")
+}
+
+// =============================================================================
+// Cross-cutting
+// =============================================================================
+
+model Notification {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  type           String
+  title          String
+  body           String
+  entityType     String?   @map("entity_type")
+  entityId       String?   @map("entity_id") @db.Uuid
+  isRead         Boolean   @default(false) @map("is_read")
+  readAt         DateTime? @map("read_at")
+  dedupeKey      String?   @map("dedupe_key")
+  metadata       Json?
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  userId          String?  @map("user_id") @db.Uuid
+  action          String
+  entityType      String   @map("entity_type")
+  entityId        String?  @map("entity_id") @db.Uuid
+  beforeData      Json?    @map("before_data")
+  afterData       Json?    @map("after_data")
+  ipAddress       String?  @map("ip_address")
+  correlationId   String?  @map("correlation_id")
+  requestId       String?  @map("request_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([organizationId, entityType, entityId])
+  @@index([organizationId, action])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model ActivityLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  actorId        String?  @map("actor_id") @db.Uuid
+  action         String
+  entityType     String   @map("entity_type")
+  entityId       String?  @map("entity_id") @db.Uuid
+  summary        String
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([organizationId, entityType, entityId])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+model Attachment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  entityType     String   @map("entity_type")
+  entityId       String   @map("entity_id") @db.Uuid
+  fileName       String   @map("file_name")
+  url            String
+  mimeType       String   @map("mime_type")
+  size           Int
+  uploadedById   String   @map("uploaded_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
+
+  @@index([organizationId])
+  @@index([entityType, entityId])
+  @@map("attachments")
+}
+
+// =============================================================================
+// Approvals
+// =============================================================================
+
+model ApprovalWorkflow {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  name           String
+  entityType     ApprovalEntityType @map("entity_type")
+  priority       Int                @default(0)
+  isActive       Boolean            @default(true) @map("is_active")
+  version        Int                @default(1)
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  steps        ApprovalStep[]
+  requests     ApprovalRequest[]
+
+  @@index([organizationId])
+  @@index([organizationId, entityType, isActive])
+  @@map("approval_workflows")
+}
+
+model ApprovalStep {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  workflowId       String   @map("workflow_id") @db.Uuid
+  sequence         Int
+  name             String
+  requiredRole     Role     @map("required_role")
+  minimumApprovals Int      @default(1) @map("minimum_approvals")
+  conditions       Json?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  workflow  ApprovalWorkflow   @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  decisions ApprovalDecision[]
+
+  @@unique([workflowId, sequence])
+  @@index([organizationId])
+  @@index([workflowId])
+  @@map("approval_steps")
+}
+
+model ApprovalRequest {
+  id                 String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String                @map("organization_id") @db.Uuid
+  workflowId         String                @map("workflow_id") @db.Uuid
+  workflowVersion    Int                   @map("workflow_version")
+  entityType         ApprovalEntityType    @map("entity_type")
+  entityId           String                @map("entity_id") @db.Uuid
+  status             ApprovalRequestStatus @default(PENDING)
+  currentStepId      String?               @map("current_step_id") @db.Uuid
+  currentSequence    Int                   @default(1) @map("current_sequence")
+  requestedById      String                @map("requested_by_id") @db.Uuid
+  finalizedById      String?               @map("finalized_by_id") @db.Uuid
+  finalizedAt        DateTime?             @map("finalized_at")
+  comment            String?
+  metadata           Json?
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflow     ApprovalWorkflow   @relation(fields: [workflowId], references: [id])
+  requestedBy  User               @relation("ApprovalRequestedBy", fields: [requestedById], references: [id])
+  finalizedBy  User?              @relation("ApprovalFinalizedBy", fields: [finalizedById], references: [id])
+  decisions    ApprovalDecision[]
+
+  @@index([organizationId])
+  @@index([organizationId, status])
+  @@index([organizationId, entityType, entityId])
+  @@index([requestedById])
+  @@map("approval_requests")
+}
+
+model ApprovalDecision {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String                @map("organization_id") @db.Uuid
+  requestId      String                @map("request_id") @db.Uuid
+  stepId         String                @map("step_id") @db.Uuid
+  decidedById    String                @map("decided_by_id") @db.Uuid
+  decision       ApprovalDecisionType
+  comment        String?
+  createdAt      DateTime              @default(now()) @map("created_at")
+
+  request   ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  step      ApprovalStep    @relation(fields: [stepId], references: [id])
+  decidedBy User            @relation(fields: [decidedById], references: [id])
+
+  @@unique([requestId, stepId, decidedById])
+  @@index([organizationId])
+  @@index([requestId])
+  @@map("approval_decisions")
+}
+
+// =============================================================================
+// Outbox / AI
+// =============================================================================
+
+model OutboxEvent {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  eventType      String    @map("event_type")
+  eventVersion   Int       @default(1) @map("event_version")
+  aggregateType  String    @map("aggregate_type")
+  aggregateId    String    @map("aggregate_id") @db.Uuid
+  payload        Json
+  attempts       Int       @default(0)
+  availableAt    DateTime  @default(now()) @map("available_at")
+  processedAt    DateTime? @map("processed_at")
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([processedAt, availableAt])
+  @@index([aggregateType, aggregateId])
+  @@map("outbox_events")
+}
+
+model AiConversation {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  title          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     AiMessage[]
+
+  @@index([organizationId])
+  @@index([userId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AiMessage {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  conversationId String        @map("conversation_id") @db.Uuid
+  userId         String?       @map("user_id") @db.Uuid
+  role           AiMessageRole
+  content        String
+  intent         String?
+  context        Json?
+  provenance     Json?
+  provider       String?
+  model          String?
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId])
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
