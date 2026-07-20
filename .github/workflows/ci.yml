@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @repo/types build
+      - run: pnpm --filter @repo/api typecheck
+      - run: pnpm --filter @repo/web typecheck
+      - run: pnpm --filter @repo/api exec jest src/common/utils/money.spec.ts src/modules/products/catalog-snapshot.spec.ts src/modules/approvals/workflow-matcher.spec.ts src/modules/orders/order-transition.spec.ts --runInBand

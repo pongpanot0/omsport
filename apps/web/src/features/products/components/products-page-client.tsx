@@ -22,6 +22,7 @@ import {
   PaginationControls,
 } from '@/components/shared/filter-dropdown';
 import { ApiError } from '@/lib/api-client';
+import { uploadsApi } from '@/lib/business-api';
 import {
   useCreateProduct,
   useDeleteProduct,
@@ -60,6 +61,7 @@ export function ProductsPageClient() {
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState(INITIAL_FORM);
+  const [imageUploading, setImageUploading] = useState(false);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams.toString());
@@ -372,15 +374,39 @@ export function ProductsPageClient() {
             </div>
           </div>
           <div className="space-y-2">
-            <Label>Image URL</Label>
+            <Label>Product image</Label>
+            <Input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={imageUploading}
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                setImageUploading(true);
+                try {
+                  const uploaded = await uploadsApi.uploadProductImage(file);
+                  setForm((current) => ({ ...current, imageUrl: uploaded.url }));
+                  toast.success('Image uploaded');
+                } catch (error) {
+                  toast.error(
+                    error instanceof ApiError ? error.message : 'Image upload failed',
+                  );
+                } finally {
+                  setImageUploading(false);
+                }
+              }}
+            />
             <Input
               type="url"
-              placeholder="https://…"
+              placeholder="Or paste an image URL"
               value={form.imageUrl}
               onChange={(e) =>
                 setForm((f) => ({ ...f, imageUrl: e.target.value }))
               }
             />
+            {imageUploading ? (
+              <p className="text-xs text-muted-foreground">Uploading image…</p>
+            ) : null}
           </div>
           <Button
             type="submit"

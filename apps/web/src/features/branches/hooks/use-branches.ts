@@ -1,6 +1,7 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { CreateBranchInput, UpdateBranchInput } from '@repo/types';
 import { branchesApi } from '@/lib/business-api';
 
 export const branchKeys = {
@@ -18,3 +19,30 @@ export function useBranches(
     queryFn: () => branchesApi.list(params),
   });
 }
+
+export function useCreateBranch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: branchesApi.create,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: branchKeys.all }),
+  });
+}
+
+export function useUpdateBranch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateBranchInput }) =>
+      branchesApi.update(id, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: branchKeys.all }),
+  });
+}
+
+export function useDeleteBranch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => branchesApi.remove(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: branchKeys.all }),
+  });
+}
+
+export type BranchFormInput = CreateBranchInput & { isActive?: boolean };

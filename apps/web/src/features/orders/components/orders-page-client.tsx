@@ -5,7 +5,7 @@ import type { Order } from '@repo/types';
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/shared/data-table';
 import { SearchInput } from '@/components/shared/search-input';
@@ -23,6 +23,32 @@ function formatMoney(value: string, currency: string) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })} ${currency}`;
+}
+
+function exportOrdersCsv(orders: Order[]) {
+  const quote = (value: string | number | undefined) =>
+    `"${String(value ?? '').replaceAll('"', '""')}"`;
+  const rows = [
+    ['Order number', 'Customer', 'Branch', 'Status', 'Total', 'Currency', 'Created'],
+    ...orders.map((order) => [
+      order.orderNumber,
+      order.customer?.name,
+      order.branch?.name,
+      order.status,
+      order.total,
+      order.currency,
+      new Date(order.createdAt).toISOString(),
+    ]),
+  ];
+  const blob = new Blob([rows.map((row) => row.map(quote).join(',')).join('\n')], {
+    type: 'text/csv;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'orders-export.csv';
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 export function OrdersPageClient() {
@@ -112,14 +138,14 @@ export function OrdersPageClient() {
       <PageHeader
         title="Orders"
         description="Sales orders across all branches"
-        actions={
-          <Button asChild>
-            <Link href="/orders/new">
-              <Plus className="h-4 w-4" />
-              New order
-            </Link>
+        actions={<div className="flex gap-2">
+          <Button variant="outline" onClick={() => exportOrdersCsv(listQuery.data?.data ?? [])} disabled={!listQuery.data?.data.length}>
+            <Download className="h-4 w-4" />Export CSV
           </Button>
-        }
+          <Button asChild>
+            <Link href="/orders/new"><Plus className="h-4 w-4" />New order</Link>
+          </Button>
+        </div>}
       />
 
       <div className="grid items-end gap-3 md:grid-cols-4">

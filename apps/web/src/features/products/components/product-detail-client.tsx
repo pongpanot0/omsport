@@ -20,6 +20,7 @@ import {
 import { DataTable } from '@/components/shared/data-table';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { ApiError } from '@/lib/api-client';
+import { uploadsApi } from '@/lib/business-api';
 import { cn } from '@/lib/utils';
 import { useCategories } from '@/features/categories/hooks/use-categories';
 import {
@@ -73,6 +74,7 @@ export function ProductDetailClient({ productId }: { productId: string }) {
   const [tab, setTab] = useState<Tab>('Overview');
   const [form, setForm] = useState<ProductForm>(INITIAL_FORM);
   const [selectedBranchId, setSelectedBranchId] = useState('');
+  const [imageUploading, setImageUploading] = useState(false);
   const [adjustForm, setAdjustForm] = useState({
     quantityDelta: '',
     reason: '',
@@ -407,8 +409,28 @@ export function ProductDetailClient({ productId }: { productId: string }) {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Image URL</Label>
-                <Input type="url" placeholder="https://…" value={form.imageUrl} onChange={(e) => setForm((current) => ({ ...current, imageUrl: e.target.value }))} />
+                <Label>Product image</Label>
+                <Input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={imageUploading}
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    setImageUploading(true);
+                    try {
+                      const uploaded = await uploadsApi.uploadProductImage(file);
+                      setForm((current) => ({ ...current, imageUrl: uploaded.url }));
+                      toast.success('Image uploaded');
+                    } catch (error) {
+                      toast.error(error instanceof ApiError ? error.message : 'Image upload failed');
+                    } finally {
+                      setImageUploading(false);
+                    }
+                  }}
+                />
+                <Input type="url" placeholder="Or paste an image URL" value={form.imageUrl} onChange={(e) => setForm((current) => ({ ...current, imageUrl: e.target.value }))} />
+                {imageUploading ? <p className="text-xs text-muted-foreground">Uploading image…</p> : null}
               </div>
               <Button type="submit" disabled={updateMutation.isPending}>
                 {updateMutation.isPending ? 'Saving…' : 'Save changes'}

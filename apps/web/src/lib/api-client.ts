@@ -48,7 +48,7 @@ export async function apiClient<T>(
   const { body, auth = true, headers, ...rest } = options;
 
   const requestHeaders: HeadersInit = {
-    'Content-Type': 'application/json',
+    ...(body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...headers,
   };
 
@@ -76,7 +76,12 @@ export async function apiClient<T>(
     ...rest,
     headers: requestHeaders,
     credentials: 'include',
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body:
+      body instanceof FormData
+        ? body
+        : body !== undefined
+          ? JSON.stringify(body)
+          : undefined,
   });
 
   if (response.status === 401 && auth) {

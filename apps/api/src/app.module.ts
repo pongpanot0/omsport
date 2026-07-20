@@ -20,6 +20,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { OutboxModule } from './modules/outbox/outbox.module';
 import { ProductsModule } from './modules/products/products.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
+import { UploadsModule } from './modules/uploads/uploads.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -40,6 +41,7 @@ import { HealthController } from './health.controller';
     DashboardModule,
     AuditLogApiModule,
     AiAssistantModule,
+    UploadsModule,
   ],
   controllers: [HealthController],
   providers: [

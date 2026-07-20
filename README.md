@@ -1,57 +1,47 @@
-# Business Operations SaaS Platform
+# Business Operations SaaS
 
-Multi-tenant Business Operations Platform for companies with multiple branches.
+A production-quality, multi-tenant operations workspace built as an Upwork portfolio project. It gives multi-branch distributors a single operational view of customers, catalog, inventory, order approvals, and audit history.
 
-Manage customers, products, inventory, orders, approvals, notifications, and analytics — built as a production-quality portfolio project.
+## The case study
 
-## Problem statement
+**Problem:** growing operations teams commonly run stock, orders, and approvals in spreadsheets and chat. That creates conflicting records, weak access control, and no reliable branch-level picture.
 
-Growing distributors and multi-branch businesses juggle spreadsheets, chat threads, and disconnected tools for inventory, order approvals, and branch visibility. There is no single system of record that enforces roles, isolates tenant data, and provides realtime operational feedback.
+**Solution:** Business Operations SaaS is a tenant-safe workspace where teams create orders at a branch, reserve and fulfill stock through controlled status transitions, route approvals, and retain a timeline/audit trail.
 
-## Solution
+**Portfolio highlights**
 
-A multi-tenant SaaS workspace where each organization gets:
+- Multi-tenant application context plus PostgreSQL row-level security
+- Roles: `OWNER`, `ADMIN`, `MANAGER`, and `STAFF`
+- Branch-aware inventory, filters, and order access
+- Catalog management with activity and audit logging
+- Product image uploads to tenant-scoped MinIO object keys
+- Multi-stage order approvals, realtime notifications, dashboard KPIs, and AI-assisted analytics
+- CSV export for the current filtered orders view
 
-- Isolated data (shared schema + application tenant context + PostgreSQL RLS)
-- Role-based access (`OWNER`, `ADMIN`, `MANAGER`, `STAFF`)
-- Branch-aware inventory and order workflows
-- Dashboard KPIs and realtime notifications
+The public `/` page is the compact marketing case study; `/login` opens the working application.
 
 ## Architecture
 
-```
-Browser → Nginx → Next.js (web) + NestJS (api)
-                       │
-                       ├── PostgreSQL (Prisma + RLS)
-                       ├── Redis (cache / Socket.io adapter)
-                       └── MinIO (S3-compatible storage)
-```
-
-Monorepo layout:
-
-```
-apps/web      Next.js 15 App Router
-apps/api      NestJS REST API + Prisma
-packages/types   Shared Zod contracts
-packages/ui      Shared UI primitives
-packages/config  Shared TS / Tailwind configs
+```text
+Browser → Next.js 15 web → NestJS API
+                              ├─ PostgreSQL + Prisma + RLS
+                              ├─ Redis / Socket.io
+                              └─ MinIO (S3-compatible product images)
 ```
 
-## Tech stack
+```text
+apps/web        Next.js App Router UI
+apps/api        NestJS REST API + Prisma
+packages/types  shared Zod contracts
+packages/ui     shared UI primitives
+packages/config shared TypeScript / Tailwind configuration
+```
 
-| Layer | Stack |
-|-------|-------|
-| Frontend | Next.js 15, React 19, TypeScript, Tailwind, shadcn/ui, TanStack Query, Zustand, RHF, Zod |
-| Backend | NestJS, Prisma, PostgreSQL, JWT + refresh cookies, argon2, Swagger |
-| Infra | Docker Compose, Redis, MinIO, Nginx, GitHub Actions (Phase 5) |
+## Stack
 
-## Features (roadmap)
-
-- [x] **Phase 1** — Monorepo, full DB schema, JWT auth, register organization, login/logout/refresh, Swagger, dark/light UI
-- [x] **Phase 2** — Tenant transactions, fail-closed RLS, RBAC, Branch CRUD
-- [x] **Phase 3** — Customers, products, inventory, orders + approval workflow + seed data
-- [x] **Phase 4** — Dashboard charts, Socket.io notifications, multi-stage approvals, audit log, AI assistant
-- [ ] **Phase 5** — File uploads, GitHub Actions CI
+- Frontend: Next.js 15, React 19, TypeScript, Tailwind, shadcn-style primitives, TanStack Query, Zustand, React Hook Form, Zod
+- Backend: NestJS, Prisma, PostgreSQL, JWT refresh cookies, Argon2, Swagger
+- Infrastructure: Docker Compose, Redis, MinIO, Nginx, GitHub Actions
 
 ## Getting started
 
@@ -118,9 +108,44 @@ org slug: abc-distribution
 
 Seeded volumes: 5 branches, 500 customers, 100 products, 1,000 orders.
 
+### Demo walkthrough
+
+1. Open `/` to review the portfolio case study, then choose **Open demo workspace**.
+2. Sign in with the demo account and inspect the branch-aware dashboard.
+3. Open **Branches** to manage locations (manager/staff access is intentionally restricted by RBAC).
+4. Create a product and upload a JPEG, PNG, or WebP image (maximum 5 MB), then view branch inventory.
+5. Create an order, submit it, and use a manager role to approve it; the status timeline shows each transition.
+6. Filter **Orders** by branch and use **Export CSV**.
+
+## Product images with MinIO
+
+`docker compose up -d ... minio minio-init` starts MinIO and creates the `business-ops` bucket. Product images are sent as multipart uploads to `POST /api/v1/uploads/product-image`; the API validates type/size, prefixes keys with the current organization ID, and writes the object to `public/<tenant-id>/products/...`.
+
+The development public URL is derived from `S3_ENDPOINT`. For a reverse proxy or hosted object storage, set `S3_PUBLIC_URL` to the externally reachable bucket URL.
+
+## CI
+
+`.github/workflows/ci.yml` runs on pushes and pull requests. It installs with pnpm, builds shared types, typechecks the API and web app, and runs focused deterministic Jest coverage for money arithmetic, catalog snapshots, workflow matching, and order transition rules.
+
+## Deploying
+
+No cloud deployment is included because it would require credentials. The project is deployment-ready with Docker Compose:
+
+1. Provision PostgreSQL, Redis, and S3-compatible object storage (MinIO works unchanged).
+2. Set production `DATABASE_URL`, JWT secrets, `CORS_ORIGIN`, `COOKIE_SECURE=true`, and the `S3_*` variables.
+3. Run `pnpm --filter @repo/api prisma:migrate:deploy`, build packages/apps, and run API plus web behind a TLS reverse proxy.
+4. Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_WS_URL` to the deployed API URL.
+
+For Railway/Fly, deploy the API as a Node service and attach managed Postgres/Redis; deploy `apps/web` to Vercel or another Node host. Use an S3/MinIO endpoint accessible from the API and `S3_PUBLIC_URL` accessible from browsers.
+
 ## Screenshots
 
-_Add screenshots of login, dashboard, CRM, and order flows here as phases land._
+Add local captures for your proposal after running the demo:
+
+- `docs/screenshots/landing.png` — public case-study page
+- `docs/screenshots/dashboard.png` — branch-aware dashboard
+- `docs/screenshots/order-workflow.png` — order status timeline
+- `docs/screenshots/catalog-upload.png` — product image upload
 
 ## License
 

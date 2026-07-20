@@ -18,6 +18,7 @@ import type {
   UpdateOrderInput,
   UpdateProductInput,
   Branch,
+  CreateBranchInput,
   Category,
   Inventory,
   InventoryMovement,
@@ -37,6 +38,7 @@ import type {
   Notification,
   UnreadCount,
   UpdateApprovalWorkflowInput,
+  UpdateBranchInput,
 } from '@repo/types';
 import { apiClient } from '@/lib/api-client';
 
@@ -55,6 +57,25 @@ function toQuery(params: Record<string, unknown>) {
 export const branchesApi = {
   list: (params: Record<string, unknown> = {}) =>
     apiClient<Paginated<Branch>>(`/branches${toQuery(params)}`),
+  create: (body: CreateBranchInput) =>
+    apiClient<Branch>('/branches', { method: 'POST', body }),
+  update: (id: string, body: UpdateBranchInput) =>
+    apiClient<Branch>(`/branches/${id}`, { method: 'PATCH', body }),
+  remove: (id: string) =>
+    apiClient<Branch | { id: string; deleted: boolean }>(`/branches/${id}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const uploadsApi = {
+  uploadProductImage: (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiClient<{ key: string; url: string }>('/uploads/product-image', {
+      method: 'POST',
+      body,
+    });
+  },
 };
 
 export const customersApi = {

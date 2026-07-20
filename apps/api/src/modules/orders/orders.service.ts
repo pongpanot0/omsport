@@ -35,6 +35,7 @@ import {
 import { PrismaService, type TenantTx } from '../../database/prisma.service';
 import { ApprovalsService } from '../approvals/approvals.service';
 import { OutboxService } from '../outbox/outbox.service';
+import { canTransitionOrder } from './order-transition';
 
 const EDITABLE: OrderStatus[] = ['DRAFT'];
 const CANCELLABLE: OrderStatus[] = ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'];
@@ -565,21 +566,11 @@ export class OrdersService {
   }
 
   private assertTransition(from: OrderStatus, to: OrderStatus) {
-    const allowed: Record<OrderStatus, OrderStatus[]> = {
-      DRAFT: ['PENDING_APPROVAL', 'CANCELLED'],
-      PENDING_APPROVAL: ['APPROVED', 'REJECTED', 'CANCELLED'],
-      APPROVED: ['PROCESSING', 'CANCELLED'],
-      PROCESSING: ['COMPLETED'],
-      COMPLETED: [],
-      REJECTED: [],
-      CANCELLED: [],
-    };
-
     if (to === 'CANCELLED' && !CANCELLABLE.includes(from)) {
       throw new ConflictException(`Cannot cancel order in status ${from}`);
     }
 
-    if (!allowed[from].includes(to)) {
+    if (!canTransitionOrder(from, to)) {
       throw new ConflictException(
         `Invalid transition from ${from} to ${to}`,
       );
