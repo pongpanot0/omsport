@@ -4,7 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import type { Order, OrderItem, OrderStatus } from '@repo/types';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -114,6 +114,10 @@ function formatMoney(value: string, currency: string) {
 
 function formatDateTime(value: Date | string) {
   return new Date(value).toLocaleString();
+}
+
+function formatStatus(status: OrderStatus) {
+  return status.replaceAll('_', ' ').toLowerCase();
 }
 
 export function OrderDetailClient({ orderId }: { orderId: string }) {
@@ -248,22 +252,24 @@ export function OrderDetailClient({ orderId }: { orderId: string }) {
           </div>
         </div>
 
-        {actions.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {actions.map((action) => (
-              <Button
-                key={action.key}
-                variant={action.variant}
-                onClick={() => {
-                  setComment('');
-                  setPendingAction(action);
-                }}
-              >
-                {action.label}
-              </Button>
-            ))}
-          </div>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" />
+            Print / Save PDF
+          </Button>
+          {actions.map((action) => (
+            <Button
+              key={action.key}
+              variant={action.variant}
+              onClick={() => {
+                setComment('');
+                setPendingAction(action);
+              }}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -405,6 +411,94 @@ export function OrderDetailClient({ orderId }: { orderId: string }) {
           </CardContent>
         </Card>
       ) : null}
+
+      <section className="print-invoice hidden" aria-label="Invoice">
+        <header className="mb-8 flex items-start justify-between border-b pb-5">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">
+              Business Operations
+            </p>
+            <h1 className="mt-2 text-3xl font-bold">Invoice</h1>
+          </div>
+          <dl className="text-right text-sm">
+            <div>
+              <dt className="inline text-slate-500">Order </dt>
+              <dd className="inline font-semibold">{order.orderNumber}</dd>
+            </div>
+            <div>
+              <dt className="inline text-slate-500">Date </dt>
+              <dd className="inline">{formatDateTime(order.createdAt)}</dd>
+            </div>
+            <div>
+              <dt className="inline text-slate-500">Status </dt>
+              <dd className="inline font-medium capitalize">
+                {formatStatus(order.status)}
+              </dd>
+            </div>
+          </dl>
+        </header>
+
+        <div className="mb-8 grid grid-cols-2 gap-8 text-sm">
+          <div>
+            <p className="mb-1 font-semibold">Customer</p>
+            <p>{order.customer?.name ?? '—'}</p>
+            <p className="text-slate-500">
+              {order.customer?.customerCode ?? ''}
+            </p>
+          </div>
+          <div>
+            <p className="mb-1 font-semibold">Branch</p>
+            <p>{order.branch?.name ?? '—'}</p>
+            <p className="text-slate-500">{order.branch?.code ?? ''}</p>
+          </div>
+        </div>
+
+        <table className="w-full border-collapse text-sm">
+          <thead>
+            <tr className="border-y bg-slate-50 text-left">
+              <th className="px-3 py-2 font-semibold">Item</th>
+              <th className="px-3 py-2 font-semibold">SKU</th>
+              <th className="px-3 py-2 text-right font-semibold">Qty</th>
+              <th className="px-3 py-2 text-right font-semibold">Unit price</th>
+              <th className="px-3 py-2 text-right font-semibold">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(order.items ?? []).map((item) => (
+              <tr key={item.id} className="border-b">
+                <td className="px-3 py-2">{item.nameSnapshot}</td>
+                <td className="px-3 py-2 text-slate-500">{item.skuSnapshot}</td>
+                <td className="px-3 py-2 text-right">{item.quantity}</td>
+                <td className="px-3 py-2 text-right">
+                  {formatMoney(item.unitPrice, order.currency)}
+                </td>
+                <td className="px-3 py-2 text-right">
+                  {formatMoney(item.lineSubtotal, order.currency)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <dl className="ml-auto mt-6 max-w-xs space-y-2 text-sm">
+          <div className="flex justify-between gap-8">
+            <dt>Subtotal</dt>
+            <dd>{formatMoney(order.subtotal, order.currency)}</dd>
+          </div>
+          <div className="flex justify-between gap-8">
+            <dt>Discount</dt>
+            <dd>−{formatMoney(order.discountAmount, order.currency)}</dd>
+          </div>
+          <div className="flex justify-between gap-8">
+            <dt>Tax ({Number(order.taxRate)}%)</dt>
+            <dd>{formatMoney(order.taxAmount, order.currency)}</dd>
+          </div>
+          <div className="flex justify-between gap-8 border-t pt-2 text-base font-bold">
+            <dt>Total</dt>
+            <dd>{formatMoney(order.total, order.currency)}</dd>
+          </div>
+        </dl>
+      </section>
     </div>
   );
 }

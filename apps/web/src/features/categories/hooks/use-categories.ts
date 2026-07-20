@@ -37,6 +37,7 @@ export function useCreateCategory(
     mutationFn: productsApi.createCategory,
     onSuccess: (...args) => {
       void queryClient.invalidateQueries({ queryKey: categoryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
       options?.onSuccess?.(...args);
     },
   });
@@ -58,6 +59,7 @@ export function useUpdateCategory(
     mutationFn: ({ id, body }) => productsApi.updateCategory(id, body),
     onSuccess: (...args) => {
       void queryClient.invalidateQueries({ queryKey: categoryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
       options?.onSuccess?.(...args);
     },
   });
@@ -72,6 +74,7 @@ export function useDeleteCategory(
     mutationFn: (id) => productsApi.removeCategory(id),
     onSuccess: (...args) => {
       void queryClient.invalidateQueries({ queryKey: categoryKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['products'] });
       options?.onSuccess?.(...args);
     },
   });

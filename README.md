@@ -98,12 +98,16 @@ pnpm --filter @repo/web dev
 - Swagger: http://localhost:4000/api/docs
 - MinIO console: http://localhost:9001
 
-## Demo account
+## Demo accounts
 
 ```
-email:    demo@example.com
 password: Demo1234!
 org slug: abc-distribution
+
+demo@example.com    OWNER
+admin@example.com   ADMIN
+manager@example.com MANAGER
+staff@example.com   STAFF
 ```
 
 Seeded volumes: 5 branches, 500 customers, 100 products, 1,000 orders.
@@ -111,7 +115,7 @@ Seeded volumes: 5 branches, 500 customers, 100 products, 1,000 orders.
 ### Demo walkthrough
 
 1. Open `/` to review the portfolio case study, then choose **Open demo workspace**.
-2. Sign in with the demo account and inspect the branch-aware dashboard.
+2. Use a **Demo persona** button on `/login` to fill a seeded account, then sign in and inspect the branch-aware dashboard.
 3. Open **Branches** to manage locations (manager/staff access is intentionally restricted by RBAC).
 4. Create a product and upload a JPEG, PNG, or WebP image (maximum 5 MB), then view branch inventory.
 5. Create an order, submit it, and use a manager role to approve it; the status timeline shows each transition.

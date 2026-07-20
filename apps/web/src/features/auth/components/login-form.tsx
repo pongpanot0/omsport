@@ -23,6 +23,13 @@ import { Label } from '@/components/ui/label';
 import { ApiError, authApi } from '@/lib/api-client';
 import { useAuthStore } from '@/stores/auth-store';
 
+const DEMO_PERSONAS = [
+  { role: 'Owner', email: 'demo@example.com' },
+  { role: 'Admin', email: 'admin@example.com' },
+  { role: 'Manager', email: 'manager@example.com' },
+  { role: 'Staff', email: 'staff@example.com' },
+] as const;
+
 export function LoginForm() {
   const router = useRouter();
   const setSession = useAuthStore((s) => s.setSession);
@@ -31,6 +38,7 @@ export function LoginForm() {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginInput>({
     resolver: zodResolver(LoginSchema),
@@ -77,6 +85,34 @@ export function LoginForm() {
         </CardDescription>
       </CardHeader>
       <CardContent>
+        <div className="mb-6 space-y-2 rounded-md border bg-muted/40 p-3">
+          <p className="text-sm font-medium">Demo personas</p>
+          <p className="text-xs text-muted-foreground">
+            Select a seeded role to fill in its credentials. Authentication and
+            authorization still run normally.
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {DEMO_PERSONAS.map((persona) => (
+              <Button
+                key={persona.role}
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={mutation.isPending}
+                onClick={() => {
+                  setFormError(null);
+                  setValue('email', persona.email, { shouldValidate: true });
+                  setValue('password', 'Demo1234!', { shouldValidate: true });
+                  setValue('organizationSlug', 'abc-distribution', {
+                    shouldValidate: true,
+                  });
+                }}
+              >
+                {persona.role}
+              </Button>
+            ))}
+          </div>
+        </div>
         <form onSubmit={onSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>

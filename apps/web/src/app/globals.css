@@ -56,3 +56,28 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .print-invoice,
+  .print-invoice * {
+    visibility: visible;
+  }
+
+  .print-invoice {
+    display: block !important;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 24px;
+    color: #0f172a;
+    background: #fff;
+  }
+
+  @page {
+    margin: 14mm;
+  }
+}

@@ -89,6 +89,42 @@ async function main() {
     });
   }
 
+  const ADMIN_EMAIL = 'admin@example.com';
+  let admin = await prisma.user.findFirst({
+    where: { organizationId: org.id, email: ADMIN_EMAIL },
+  });
+  if (!admin) {
+    admin = await prisma.user.create({
+      data: {
+        organizationId: org.id,
+        email: ADMIN_EMAIL,
+        passwordHash,
+        firstName: 'Demo',
+        lastName: 'Admin',
+        role: 'ADMIN',
+        status: 'ACTIVE',
+      },
+    });
+  }
+
+  const MANAGER_EMAIL = 'manager@example.com';
+  let manager = await prisma.user.findFirst({
+    where: { organizationId: org.id, email: MANAGER_EMAIL },
+  });
+  if (!manager) {
+    manager = await prisma.user.create({
+      data: {
+        organizationId: org.id,
+        email: MANAGER_EMAIL,
+        passwordHash,
+        firstName: 'Demo',
+        lastName: 'Manager',
+        role: 'MANAGER',
+        status: 'ACTIVE',
+      },
+    });
+  }
+
   const branches = [];
   for (const b of BRANCHES) {
     const existing = await prisma.branch.findFirst({
@@ -109,23 +145,25 @@ async function main() {
     );
   }
 
-  // Ensure staff can act on all demo branches.
-  for (const branch of branches) {
-    const existingLink = await prisma.userBranch.findFirst({
-      where: {
-        organizationId: org.id,
-        userId: staff.id,
-        branchId: branch.id,
-      },
-    });
-    if (!existingLink) {
-      await prisma.userBranch.create({
-        data: {
+  // Give non-owner personas access to every demo branch for reliable RBAC demos.
+  for (const user of [staff, admin, manager]) {
+    for (const branch of branches) {
+      const existingLink = await prisma.userBranch.findFirst({
+        where: {
           organizationId: org.id,
-          userId: staff.id,
+          userId: user.id,
           branchId: branch.id,
         },
       });
+      if (!existingLink) {
+        await prisma.userBranch.create({
+          data: {
+            organizationId: org.id,
+            userId: user.id,
+            branchId: branch.id,
+          },
+        });
+      }
     }
   }
 
