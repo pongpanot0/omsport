@@ -19,8 +19,10 @@ import {
 } from '@nestjs/swagger';
 import {
   LoginSchema,
+  RefreshTokenSchema,
   RegisterOrganizationSchema,
   type LoginInput,
+  type RefreshTokenInput,
   type RegisterOrganizationInput,
 } from '@repo/types';
 import type { Request, Response } from 'express';
@@ -104,6 +106,30 @@ export class AuthController {
   }
 
   @Public()
+  @Post('mobile/login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Login for native clients and return an access/refresh token pair',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email', 'password'],
+      properties: {
+        email: { type: 'string', example: 'staff@example.com' },
+        password: { type: 'string', example: 'Demo1234!' },
+        organizationSlug: { type: 'string', example: 'abc-distribution' },
+      },
+    },
+  })
+  async mobileLogin(
+    @Body(new ZodValidationPipe(LoginSchema)) body: LoginInput,
+    @Req() req: Request,
+  ) {
+    return this.auth.login(body, this.clientIp(req));
+  }
+
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiCookieAuth(REFRESH_COOKIE_NAME)
@@ -130,6 +156,28 @@ export class AuthController {
   }
 
   @Public()
+  @Post('mobile/refresh')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Rotate a native refresh token and issue a new token pair',
+  })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['refreshToken'],
+      properties: {
+        refreshToken: { type: 'string' },
+      },
+    },
+  })
+  async mobileRefresh(
+    @Body(new ZodValidationPipe(RefreshTokenSchema)) body: RefreshTokenInput,
+    @Req() req: Request,
+  ) {
+    return this.auth.refresh(body.refreshToken, this.clientIp(req));
+  }
+
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Revoke refresh token and clear cookie' })
@@ -140,6 +188,25 @@ export class AuthController {
     const raw = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
     await this.auth.logout(raw);
     res.clearCookie(REFRESH_COOKIE_NAME, this.cookieOptions());
+  }
+
+  @Public()
+  @Post('mobile/logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Revoke a native refresh token' })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['refreshToken'],
+      properties: {
+        refreshToken: { type: 'string' },
+      },
+    },
+  })
+  async mobileLogout(
+    @Body(new ZodValidationPipe(RefreshTokenSchema)) body: RefreshTokenInput,
+  ) {
+    await this.auth.logout(body.refreshToken);
   }
 
   @Get('me')
