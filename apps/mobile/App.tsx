@@ -14,8 +14,29 @@ import {
 } from 'react-native';
 import { mobileAuthApi } from './src/api/client';
 import { clearSession, saveRefreshToken, setAccessToken } from './src/auth/session';
-
-type Tab = 'Home' | 'Inventory' | 'Orders' | 'Approvals';
+import {
+  type AppScreen,
+  type MoreDestination,
+  type PrimaryTab,
+  primaryTabsForRole,
+} from './src/navigation/role-nav';
+import { ApprovalDetailScreen, ApprovalsScreen } from './src/screens/ApprovalsScreen';
+import { BranchesScreen } from './src/screens/BranchesScreen';
+import {
+  CustomerDetailScreen,
+  CustomersScreen,
+} from './src/screens/CustomersScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { InventoryScreen } from './src/screens/InventoryScreen';
+import { MoreScreen } from './src/screens/MoreScreen';
+import { NotificationsScreen } from './src/screens/NotificationsScreen';
+import { OrderDetailScreen, OrdersScreen } from './src/screens/OrdersScreen';
+import {
+  CategoriesScreen,
+  ProductDetailScreen,
+  ProductsScreen,
+} from './src/screens/ProductsScreen';
+import { colors } from './src/theme';
 
 const personas = [
   { label: 'Owner', email: 'demo@example.com' },
@@ -28,7 +49,7 @@ function AppContent() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [tab, setTab] = useState<Tab>('Home');
+  const [screen, setScreen] = useState<AppScreen>({ name: 'tab', tab: 'Home' });
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [organizationSlug, setOrganizationSlug] = useState('');
@@ -64,7 +85,7 @@ function AppContent() {
       setAccessToken(session.tokens.accessToken);
       await saveRefreshToken(session.refreshToken);
       setUser(await mobileAuthApi.me());
-      setTab('Home');
+      setScreen({ name: 'tab', tab: 'Home' });
     } catch (error) {
       Alert.alert(
         'Unable to sign in',
@@ -82,12 +103,25 @@ function AppContent() {
       await clearSession();
     }
     setUser(null);
+    setScreen({ name: 'tab', tab: 'Home' });
+  }
+
+  function goTab(tab: PrimaryTab) {
+    setScreen({ name: 'tab', tab });
+  }
+
+  function openMoreItem(item: MoreDestination) {
+    setScreen({ name: 'moreItem', item });
+  }
+
+  function backToMore() {
+    setScreen({ name: 'tab', tab: 'More' });
   }
 
   if (bootstrapping) {
     return (
       <SafeAreaView style={styles.centered}>
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </SafeAreaView>
     );
   }
@@ -154,10 +188,8 @@ function AppContent() {
     );
   }
 
-  const tabs: Tab[] =
-    user.role === 'OWNER' || user.role === 'ADMIN' || user.role === 'MANAGER'
-      ? ['Home', 'Inventory', 'Orders', 'Approvals']
-      : ['Home', 'Inventory', 'Orders'];
+  const tabs = primaryTabsForRole(user.role);
+  const activeTab = screen.name === 'tab' ? screen.tab : undefined;
 
   return (
     <SafeAreaView style={styles.appContainer}>
@@ -171,35 +203,19 @@ function AppContent() {
           <Text style={styles.signOutText}>Sign out</Text>
         </Pressable>
       </View>
-      <View style={styles.content}>
-        <Text style={styles.screenTitle}>{tab}</Text>
-        {tab === 'Home' ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Mobile companion ready</Text>
-            <Text style={styles.cardBody}>
-              Your session is secured with a rotating refresh token. Inventory,
-              orders, and approvals will use the same authorized API scope as
-              the web workspace.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>{tab} is coming next</Text>
-            <Text style={styles.cardBody}>
-              This MVP navigation stub is ready for the {tab.toLowerCase()} API
-              flow. Server permissions remain the source of truth.
-            </Text>
-          </View>
-        )}
-      </View>
+
+      <View style={styles.content}>{renderScreen()}</View>
+
       <View style={styles.tabBar}>
         {tabs.map((item) => (
           <Pressable
             key={item}
-            onPress={() => setTab(item)}
-            style={[styles.tab, tab === item && styles.activeTab]}
+            onPress={() => goTab(item)}
+            style={[styles.tab, activeTab === item && styles.activeTab]}
           >
-            <Text style={[styles.tabText, tab === item && styles.activeTabText]}>
+            <Text
+              style={[styles.tabText, activeTab === item && styles.activeTabText]}
+            >
               {item}
             </Text>
           </Pressable>
@@ -207,6 +223,99 @@ function AppContent() {
       </View>
     </SafeAreaView>
   );
+
+  function renderScreen() {
+    switch (screen.name) {
+      case 'orderDetail':
+        return (
+          <OrderDetailScreen
+            onBack={() => goTab('Orders')}
+            orderId={screen.orderId}
+          />
+        );
+      case 'approvalDetail':
+        return (
+          <ApprovalDetailScreen
+            onBack={() => goTab('Approvals')}
+            requestId={screen.requestId}
+          />
+        );
+      case 'productDetail':
+        return (
+          <ProductDetailScreen
+            onBack={() => openMoreItem('Products')}
+            productId={screen.productId}
+          />
+        );
+      case 'customerDetail':
+        return (
+          <CustomerDetailScreen
+            onBack={() => openMoreItem('Customers')}
+            customerId={screen.customerId}
+          />
+        );
+      case 'moreItem':
+        switch (screen.item) {
+          case 'Products':
+            return (
+              <ProductsScreen
+                onBack={backToMore}
+                onOpenProduct={(productId) =>
+                  setScreen({ name: 'productDetail', productId })
+                }
+              />
+            );
+          case 'Customers':
+            return (
+              <CustomersScreen
+                onBack={backToMore}
+                onOpenCustomer={(customerId) =>
+                  setScreen({ name: 'customerDetail', customerId })
+                }
+              />
+            );
+          case 'Branches':
+            return <BranchesScreen onBack={backToMore} />;
+          case 'Notifications':
+            return <NotificationsScreen onBack={backToMore} />;
+          case 'Categories':
+            return <CategoriesScreen onBack={backToMore} />;
+        }
+        break;
+      case 'tab':
+        switch (screen.tab) {
+          case 'Home':
+            return (
+              <HomeScreen
+                onNavigateTab={goTab}
+                onOpenMoreItem={openMoreItem}
+                user={user!}
+              />
+            );
+          case 'Inventory':
+            return <InventoryScreen user={user!} />;
+          case 'Orders':
+            return (
+              <OrdersScreen
+                onOpenOrder={(orderId) =>
+                  setScreen({ name: 'orderDetail', orderId })
+                }
+              />
+            );
+          case 'Approvals':
+            return (
+              <ApprovalsScreen
+                onOpenRequest={(requestId) =>
+                  setScreen({ name: 'approvalDetail', requestId })
+                }
+              />
+            );
+          case 'More':
+            return <MoreScreen onOpenItem={openMoreItem} />;
+        }
+    }
+    return null;
+  }
 }
 
 export default function App() {
@@ -219,40 +328,42 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  appContainer: { flex: 1, backgroundColor: '#f8fafc' },
-  authCard: { width: '100%', maxWidth: 420, gap: 12 },
+  activeTab: { borderTopColor: colors.primary, borderTopWidth: 2 },
+  activeTabText: { color: colors.primary },
+  appContainer: { backgroundColor: colors.bg, flex: 1 },
+  authCard: { gap: 12, maxWidth: 420, width: '100%' },
   authContainer: {
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     flex: 1,
     justifyContent: 'center',
     padding: 24,
   },
-  card: {
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
-    borderRadius: 16,
-    borderWidth: 1,
-    gap: 10,
-    padding: 20,
-  },
-  cardBody: { color: '#475569', fontSize: 15, lineHeight: 22 },
-  cardTitle: { color: '#0f172a', fontSize: 18, fontWeight: '700' },
   centered: {
     alignItems: 'center',
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
     flex: 1,
     justifyContent: 'center',
   },
-  content: { flex: 1, gap: 16, padding: 20 },
-  demoLabel: { color: '#64748b', fontSize: 13, fontWeight: '600', marginTop: 8 },
+  content: { flex: 1, paddingHorizontal: 20, paddingTop: 12 },
+  demoLabel: {
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: '600',
+    marginTop: 8,
+  },
   disabledButton: { opacity: 0.55 },
-  eyebrow: { color: '#2563eb', fontSize: 12, fontWeight: '800', letterSpacing: 1.5 },
-  greeting: { color: '#0f172a', fontSize: 20, fontWeight: '700' },
+  eyebrow: {
+    color: colors.primary,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  greeting: { color: colors.text, fontSize: 20, fontWeight: '700' },
   header: {
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderBottomColor: '#e2e8f0',
+    backgroundColor: colors.card,
+    borderBottomColor: colors.border,
     borderBottomWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -260,45 +371,46 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   input: {
-    backgroundColor: '#ffffff',
-    borderColor: '#cbd5e1',
+    backgroundColor: colors.card,
+    borderColor: colors.borderStrong,
     borderRadius: 10,
     borderWidth: 1,
     fontSize: 16,
     paddingHorizontal: 14,
     paddingVertical: 13,
   },
-  organization: { color: '#64748b', fontSize: 13, marginTop: 2 },
+  organization: { color: colors.muted, fontSize: 13, marginTop: 2 },
   personaButton: {
-    borderColor: '#bfdbfe',
+    borderColor: colors.primarySoft,
     borderRadius: 8,
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 8,
   },
-  personaButtonText: { color: '#1d4ed8', fontSize: 13, fontWeight: '600' },
+  personaButtonText: {
+    color: colors.primaryText,
+    fontSize: 13,
+    fontWeight: '600',
+  },
   personas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   primaryButton: {
     alignItems: 'center',
-    backgroundColor: '#2563eb',
+    backgroundColor: colors.primary,
     borderRadius: 10,
     marginTop: 4,
     paddingVertical: 14,
   },
-  primaryButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
-  screenTitle: { color: '#0f172a', fontSize: 28, fontWeight: '800' },
+  primaryButtonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
   signOutButton: { padding: 8 },
-  signOutText: { color: '#2563eb', fontSize: 14, fontWeight: '700' },
-  subtitle: { color: '#64748b', fontSize: 16, marginBottom: 8 },
+  signOutText: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+  subtitle: { color: colors.muted, fontSize: 16, marginBottom: 8 },
   tab: { alignItems: 'center', flex: 1, paddingVertical: 12 },
   tabBar: {
-    backgroundColor: '#ffffff',
-    borderTopColor: '#e2e8f0',
+    backgroundColor: colors.card,
+    borderTopColor: colors.border,
     borderTopWidth: 1,
     flexDirection: 'row',
   },
-  tabText: { color: '#64748b', fontSize: 12, fontWeight: '600' },
-  title: { color: '#0f172a', fontSize: 32, fontWeight: '800' },
-  activeTab: { borderTopColor: '#2563eb', borderTopWidth: 2 },
-  activeTabText: { color: '#2563eb' },
+  tabText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  title: { color: colors.text, fontSize: 32, fontWeight: '800' },
 });

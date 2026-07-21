@@ -48,3 +48,12 @@ manager@example.com
 
 The existing browser endpoints remain cookie-based and unchanged. Do not put
 tokens in `EXPO_PUBLIC_*` variables, AsyncStorage, logs, or URLs.
+
+## Screens (API-wired)
+
+Primary tabs: **Home**, **Inventory**, **Orders**, **Approvals** (manager+),
+**More**.
+
+More includes Products, Customers, Branches, Notifications, and Categories.
+See `.superpowers/sdd/mobile-parity-report.md` for shipped vs web-only deferred
+surfaces (Assistant, Audit log, workflow settings, CSV import, product uploads).
