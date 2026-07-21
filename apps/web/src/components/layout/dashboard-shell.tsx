@@ -38,6 +38,7 @@ const nav: NavItem[] = [
   { href: '/customers', label: 'Customers', icon: Users },
   { href: '/products', label: 'Products', icon: Package },
   { href: '/categories', label: 'Categories', icon: Tags },
+  { href: '/inventory', label: 'Inventory', icon: Package },
   { href: '/branches', label: 'Branches', icon: GitBranch },
   { href: '/orders', label: 'Orders', icon: ShoppingCart },
   {

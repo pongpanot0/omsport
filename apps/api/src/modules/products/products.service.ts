@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -32,6 +33,11 @@ import { requireTenantContext } from '../../common/tenant/tenant-context';
 import { toDecimalString } from '../../common/utils/money';
 import { PrismaService, type TenantTx } from '../../database/prisma.service';
 import { snapshotCategory, snapshotProduct } from './catalog-snapshot';
+import {
+  parseInventoryImportCsv,
+  validateImportedQuantity,
+  validateImportedReorderLevel,
+} from './inventory-import';
 
 @Injectable()
 export class ProductsService {
@@ -604,6 +610,182 @@ export class ProductsService {
         reorderLevel: updated.reorderLevel,
         updatedAt: updated.updatedAt,
         branch: updated.branch,
+      };
+    });
+  }
+
+  async importInventoryCsv(csv: string) {
+    const tenant = requireTenantContext();
+    if (!canAdjustInventory(tenant.role)) {
+      throw new ForbiddenException('Insufficient permissions to adjust stock');
+    }
+
+    let rows;
+    try {
+      rows = parseInventoryImportCsv(csv);
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Invalid inventory CSV',
+      );
+    }
+
+    return this.prisma.forCurrentTenant(async (tx) => {
+      const accessible = await resolveAccessibleBranchIds(tx, tenant);
+      const [products, branches] = await Promise.all([
+        tx.product.findMany({
+          where: {
+            organizationId: tenant.organizationId,
+            deletedAt: null,
+            sku: { in: [...new Set(rows.map((row) => row.sku))] },
+          },
+          select: { id: true, sku: true, name: true },
+        }),
+        tx.branch.findMany({
+          where: {
+            organizationId: tenant.organizationId,
+            code: { in: [...new Set(rows.map((row) => row.branchCode))] },
+          },
+          select: { id: true, code: true, name: true },
+        }),
+      ]);
+      const productsBySku = new Map(products.map((product) => [product.sku, product]));
+      const branchesByCode = new Map(branches.map((branch) => [branch.code, branch]));
+      const failures: Array<{
+        row: number;
+        sku?: string;
+        branchCode?: string;
+        reason: string;
+      }> = [];
+      let successCount = 0;
+
+      for (const row of rows) {
+        if (!row.sku || !row.branchCode) {
+          failures.push({
+            row: row.row,
+            sku: row.sku || undefined,
+            branchCode: row.branchCode || undefined,
+            reason: 'SKU and branch code are required',
+          });
+          continue;
+        }
+
+        const product = productsBySku.get(row.sku);
+        if (!product) {
+          failures.push({
+            row: row.row,
+            sku: row.sku,
+            branchCode: row.branchCode,
+            reason: 'Product not found',
+          });
+          continue;
+        }
+        const branch = branchesByCode.get(row.branchCode);
+        if (!branch || !assertBranchAccess(accessible, branch.id)) {
+          failures.push({
+            row: row.row,
+            sku: row.sku,
+            branchCode: row.branchCode,
+            reason: 'Branch not found or not accessible',
+          });
+          continue;
+        }
+        const reorderError = validateImportedReorderLevel(row.reorderLevel);
+        if (reorderError) {
+          failures.push({
+            row: row.row,
+            sku: row.sku,
+            branchCode: row.branchCode,
+            reason: reorderError,
+          });
+          continue;
+        }
+
+        const existing = await tx.inventory.findUnique({
+          where: {
+            productId_branchId: {
+              productId: product.id,
+              branchId: branch.id,
+            },
+          },
+        });
+        const quantityError = validateImportedQuantity(
+          row.quantityOnHand,
+          existing?.reservedQuantity ?? 0,
+        );
+        if (quantityError) {
+          failures.push({
+            row: row.row,
+            sku: row.sku,
+            branchCode: row.branchCode,
+            reason: quantityError,
+          });
+          continue;
+        }
+
+        const inventory = await tx.inventory.upsert({
+          where: {
+            productId_branchId: {
+              productId: product.id,
+              branchId: branch.id,
+            },
+          },
+          create: {
+            organizationId: tenant.organizationId,
+            productId: product.id,
+            branchId: branch.id,
+            quantityOnHand: row.quantityOnHand,
+            reservedQuantity: 0,
+            reorderLevel: row.reorderLevel ?? 0,
+          },
+          update: {
+            quantityOnHand: row.quantityOnHand,
+            ...(row.reorderLevel !== undefined
+              ? { reorderLevel: row.reorderLevel }
+              : {}),
+          },
+        });
+        const quantityBefore = existing?.quantityOnHand ?? 0;
+        if (quantityBefore !== row.quantityOnHand) {
+          await tx.inventoryMovement.create({
+            data: {
+              organizationId: tenant.organizationId,
+              productId: product.id,
+              branchId: branch.id,
+              type: 'ADJUSTMENT',
+              quantity: row.quantityOnHand - quantityBefore,
+              quantityBefore,
+              quantityAfter: row.quantityOnHand,
+              reservedBefore: inventory.reservedQuantity,
+              reservedAfter: inventory.reservedQuantity,
+              reason: 'CSV inventory import',
+              createdById: tenant.userId,
+            },
+          });
+        }
+        successCount++;
+      }
+
+      if (successCount > 0) {
+        const afterData = { successCount, failureCount: failures.length };
+        await this.activity.record(tx, {
+          action: 'inventory.imported',
+          entityType: 'inventory',
+          entityId: tenant.organizationId,
+          summary: `Imported inventory: ${successCount} row${successCount === 1 ? '' : 's'} updated`,
+          metadata: afterData as Prisma.InputJsonObject,
+        });
+        await this.audit.record(tx, {
+          action: 'inventory.imported',
+          entityType: 'inventory',
+          entityId: tenant.organizationId,
+          afterData,
+        });
+      }
+
+      return {
+        successCount,
+        failureCount: failures.length,
+        failures,
       };
     });
   }

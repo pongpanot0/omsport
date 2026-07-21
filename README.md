@@ -16,6 +16,7 @@ A production-quality, multi-tenant operations workspace built as an Upwork portf
 - Catalog management with activity and audit logging
 - Product image uploads to tenant-scoped MinIO object keys
 - Multi-stage order approvals, realtime notifications, dashboard KPIs, and AI-assisted analytics
+- CSV import/export for branch inventory, with reservation-safe absolute stock updates
 - CSV export for the current filtered orders view
 
 The public `/` page is the compact marketing case study; `/login` opens the working application.

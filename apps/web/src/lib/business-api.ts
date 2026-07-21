@@ -44,6 +44,22 @@ import { apiClient } from '@/lib/api-client';
 
 type Paginated<T> = { data: T[]; meta: PaginationMeta };
 
+export type InventoryRow = Inventory & {
+  branch: { id: string; name: string; code: string };
+  product: { id: string; name: string; sku: string };
+};
+
+export type InventoryImportResult = {
+  successCount: number;
+  failureCount: number;
+  failures: Array<{
+    row: number;
+    sku?: string;
+    branchCode?: string;
+    reason: string;
+  }>;
+};
+
 function toQuery(params: Record<string, unknown>) {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
@@ -118,6 +134,7 @@ export const productsApi = {
     apiClient<Category>(`/categories/${id}`, { method: 'DELETE' }),
   activity: (id: string) =>
     apiClient<ActivityLog[]>(`/products/${id}/activity`),
+  listInventory: () => apiClient<InventoryRow[]>('/inventory'),
   adjustInventory: (
     productId: string,
     branchId: string,
@@ -127,6 +144,14 @@ export const productsApi = {
       `/inventory/${productId}/${branchId}/adjustments`,
       { method: 'POST', body },
     ),
+  importInventory: (file: File) => {
+    const body = new FormData();
+    body.append('file', file);
+    return apiClient<InventoryImportResult>('/inventory/import', {
+      method: 'POST',
+      body,
+    });
+  },
   movements: (productId: string, branchId: string) =>
     apiClient<InventoryMovement[]>(
       `/inventory/${productId}/${branchId}/movements`,

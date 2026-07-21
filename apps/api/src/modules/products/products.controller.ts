@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,8 +9,16 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBearerAuth,
+  ApiConsumes,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import {
   AdjustInventorySchema,
   CreateCategorySchema,
@@ -115,6 +124,25 @@ export class ProductsController {
   @ApiOperation({ summary: 'List inventory rows' })
   listInventory(@Query('productId') productId?: string) {
     return this.products.listInventory(productId);
+  }
+
+  @Post('inventory/import')
+  @Roles('OWNER', 'ADMIN', 'MANAGER')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Import branch inventory from CSV' })
+  importInventory(@UploadedFile() file?: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('A CSV file is required');
+    }
+    if (
+      file.mimetype !== 'text/csv' &&
+      file.mimetype !== 'application/vnd.ms-excel' &&
+      !file.originalname.toLowerCase().endsWith('.csv')
+    ) {
+      throw new BadRequestException('Only CSV files are allowed');
+    }
+    return this.products.importInventoryCsv(file.buffer.toString('utf8'));
   }
 
   @Get('inventory/:productId/branches')
