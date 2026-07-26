@@ -39,11 +39,12 @@ async function caption(page: Page, text: string) {
         boxShadow: '0 4px 18px rgba(0,0,0,0.35)',
       });
       el.style.setProperty('display', 'block', 'important');
+      el.style.setProperty('visibility', 'visible', 'important');
       document.body.appendChild(el);
     }
     el.textContent = t;
   }, text);
-  await pause(page, 400);
+  await pause(page, 600);
 }
 
 async function loginAs(page: Page, persona: 'Owner' | 'Admin' | 'Manager' | 'Staff') {
@@ -236,7 +237,7 @@ const scenes: Scene[] = [
       await pause(page, 1800);
       await page.emulateMedia({ media: 'print' });
       await caption(page, 'Print-ready invoice layout — save as PDF straight from the browser');
-      await pause(page, 3200);
+      await pause(page, 4200);
       await page.emulateMedia({ media: 'screen' });
       await pause(page, 600);
     },
