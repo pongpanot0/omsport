@@ -143,6 +143,18 @@ No cloud deployment is included because it would require credentials. The projec
 
 For Railway/Fly, deploy the API as a Node service and attach managed Postgres/Redis; deploy `apps/web` to Vercel or another Node host. Use an S3/MinIO endpoint accessible from the API and `S3_PUBLIC_URL` accessible from browsers.
 
+## Demo video
+
+`pnpm demo:video` records a captioned end-to-end walkthrough (marketing page → staff order →
+manager approval → catalog image upload → inventory CSV round-trip → printable invoice) and
+writes `tools/demo-video/output/demo-tutorial.mp4` (~90 seconds, 1280×720, English captions,
+no audio).
+
+Requirements: the dev stack running (infrastructure, API, web) with a seeded database. The
+script warms up the Next.js dev server first, drives the app with Playwright using the seeded
+demo personas, and converts the recording to mp4 with the bundled ffmpeg. Rerun it any time
+the product changes to refresh the video — output files are never committed.
+
 ## Screenshots
 
 Add local captures for your proposal after running the demo:
