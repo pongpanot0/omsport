@@ -1,0 +1,12 @@
+{
+  "name": "@repo/demo-video",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "record": "tsx src/record-demo.ts"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0",
+    "tsx": "^4.19.0"
+  }
+}

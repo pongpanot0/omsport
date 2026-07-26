@@ -12,6 +12,7 @@
     "db:generate": "pnpm --filter @repo/api prisma:generate",
     "db:migrate": "pnpm --filter @repo/api prisma:migrate",
     "db:studio": "pnpm --filter @repo/api prisma:studio",
+    "demo:video": "pnpm --filter @repo/demo-video record",
     "clean": "turbo run clean && rm -rf node_modules"
   },
   "devDependencies": {
