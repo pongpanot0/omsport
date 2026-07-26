@@ -17,6 +17,15 @@ async function pause(page: Page, ms: number) {
 }
 
 async function caption(page: Page, text: string) {
+  // fade the old text out, swap, slide the new text back in
+  const hasOld = await page.evaluate(() => {
+    const el = document.getElementById('demo-caption');
+    if (!el) return false;
+    el.style.opacity = '0';
+    el.style.transform = 'translateX(-50%) translateY(10px)';
+    return true;
+  });
+  if (hasOld) await pause(page, 260);
   await page.evaluate((t) => {
     let el = document.getElementById('demo-caption');
     if (!el) {
@@ -26,7 +35,7 @@ async function caption(page: Page, text: string) {
         position: 'fixed',
         left: '50%',
         bottom: '28px',
-        transform: 'translateX(-50%)',
+        transform: 'translateX(-50%) translateY(10px)',
         zIndex: '2147483647',
         background: 'rgba(15,23,42,0.92)',
         color: '#fff',
@@ -37,18 +46,56 @@ async function caption(page: Page, text: string) {
         textAlign: 'center',
         pointerEvents: 'none',
         boxShadow: '0 4px 18px rgba(0,0,0,0.35)',
+        opacity: '0',
+        transition: 'opacity 250ms ease, transform 250ms ease',
       });
       el.style.setProperty('display', 'block', 'important');
       el.style.setProperty('visibility', 'visible', 'important');
       document.body.appendChild(el);
     }
     el.textContent = t;
+    requestAnimationFrame(() => {
+      el!.style.opacity = '1';
+      el!.style.transform = 'translateX(-50%) translateY(0)';
+    });
   }, text);
-  await pause(page, 600);
+  await pause(page, 700);
+}
+
+// glide the viewport instead of jumping
+async function smoothScroll(page: Page, y: number) {
+  await page.evaluate((dy) => window.scrollBy({ top: dy, behavior: 'smooth' }), y);
+  await pause(page, 1000);
+}
+
+// fade to black, navigate, and let the init-script fade the new page back in
+async function go(page: Page, url: string) {
+  await page
+    .evaluate(() => {
+      let o = document.getElementById('demo-fade');
+      if (!o) {
+        o = document.createElement('div');
+        o.id = 'demo-fade';
+        Object.assign(o.style, {
+          position: 'fixed',
+          inset: '0',
+          background: '#02040a',
+          opacity: '0',
+          zIndex: '2147483646',
+          pointerEvents: 'none',
+          transition: 'opacity 400ms ease',
+        });
+        document.body.appendChild(o);
+      }
+      requestAnimationFrame(() => (o!.style.opacity = '1'));
+    })
+    .catch(() => {});
+  await pause(page, 450);
+  await page.goto(url);
 }
 
 async function loginAs(page: Page, persona: 'Owner' | 'Admin' | 'Manager' | 'Staff') {
-  await page.goto(`${BASE}/login`);
+  await go(page, `${BASE}/login`);
   await page.getByRole('button', { name: persona, exact: true }).click();
   await pause(page, 800);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -96,8 +143,12 @@ const scenes: Scene[] = [
       await page.goto(BASE, { waitUntil: 'networkidle' });
       await caption(page, 'Business Operations SaaS — a multi-tenant operations workspace');
       await pause(page, 2600);
-      await page.mouse.wheel(0, 500);
-      await pause(page, 1800);
+      await smoothScroll(page, 550);
+      await pause(page, 800);
+      await smoothScroll(page, 550);
+      await pause(page, 400);
+      await smoothScroll(page, -1100);
+      await pause(page, 400);
       await caption(page, 'Signing in with the seeded Staff persona');
       await loginAs(page, 'Staff');
     },
@@ -118,7 +169,7 @@ const scenes: Scene[] = [
   {
     name: 'orders',
     run: async (page) => {
-      await page.goto(`${BASE}/orders`);
+      await go(page, `${BASE}/orders`);
       await caption(page, 'Orders — every sale across branches, filterable and exportable');
       await pause(page, 2200);
       await page.getByRole('link', { name: 'New order' }).click();
@@ -148,7 +199,8 @@ const scenes: Scene[] = [
       await caption(page, `Order ${orderNo} created — submitting for approval`);
       await page.getByRole('button', { name: 'Submit for approval', exact: true }).click();
       const confirm = page.getByRole('button', { name: 'Confirm submit for approval' });
-      await confirm.scrollIntoViewIfNeeded();
+      await confirm.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      await pause(page, 1000);
       await page.getByPlaceholder(/optional comment/i).fill('Please review — customer needs delivery this week');
       await pause(page, 1200);
       await confirm.click();
@@ -164,10 +216,11 @@ const scenes: Scene[] = [
     run: async (page) => {
       await loginAs(page, 'Manager');
       await caption(page, 'The Manager reviews requests waiting for a decision');
-      await page.goto(`${BASE}/approvals`);
+      await go(page, `${BASE}/approvals`);
       await page.getByRole('heading', { name: 'Approvals' }).waitFor();
       const card = page.locator('div.rounded-xl').filter({ hasText: orderNo });
-      await card.scrollIntoViewIfNeeded();
+      await card.first().evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      await pause(page, 1000);
       await pause(page, 1500);
       await caption(page, `Approving order ${orderNo}`);
       await card.getByRole('button', { name: 'Approve' }).click();
@@ -177,7 +230,7 @@ const scenes: Scene[] = [
       await dialog.getByRole('button', { name: 'Approve' }).click();
       await dialog.waitFor({ state: 'hidden' });
       await pause(page, 2000);
-      await page.goto(`${BASE}/orders`);
+      await go(page, `${BASE}/orders`);
       await page.getByPlaceholder('Search order number…').fill(orderNo);
       await pause(page, 1500);
       await page.getByRole('link', { name: orderNo }).click();
@@ -189,7 +242,7 @@ const scenes: Scene[] = [
   {
     name: 'catalog',
     run: async (page) => {
-      await page.goto(`${BASE}/products`);
+      await go(page, `${BASE}/products`);
       await page.getByRole('button', { name: 'New product' }).waitFor();
       await caption(page, 'Catalog — search, filter, and manage the product list');
       await page.getByPlaceholder('Search SKU or name…').fill('SKU-0100');
@@ -208,7 +261,7 @@ const scenes: Scene[] = [
   {
     name: 'inventory',
     run: async (page) => {
-      await page.goto(`${BASE}/inventory`);
+      await go(page, `${BASE}/inventory`);
       await caption(page, 'Branch inventory — reservation-aware stock across branches');
       await page.getByRole('combobox').first().selectOption({ label: 'Phuket (HKT)' });
       await pause(page, 2000);
@@ -228,7 +281,7 @@ const scenes: Scene[] = [
   {
     name: 'invoice',
     run: async (page) => {
-      await page.goto(`${BASE}/orders`);
+      await go(page, `${BASE}/orders`);
       await page.getByRole('combobox').first().selectOption('COMPLETED');
       await pause(page, 1500);
       await page.getByRole('link', { name: 'View' }).first().click();
@@ -245,7 +298,7 @@ const scenes: Scene[] = [
   {
     name: 'outro',
     run: async (page) => {
-      await page.goto(`${BASE}/dashboard`);
+      await go(page, `${BASE}/dashboard`);
       await caption(
         page,
         'Next.js 15 · NestJS · PostgreSQL row-level security · Redis · MinIO — thanks for watching',
@@ -291,14 +344,32 @@ async function main() {
     acceptDownloads: true,
     colorScheme: 'dark',
   });
-  // keep dev-only chrome out of the recording and never open a real print dialog
+  // keep dev-only chrome out of the recording, never open a real print dialog,
+  // and fade every full page load in from black for a soft transition
   await context.addInitScript(() => {
     window.print = () => {};
     document.addEventListener('DOMContentLoaded', () => {
       const style = document.createElement('style');
       style.textContent =
-        '.tsqd-parent-container, button[aria-label*="Tanstack"], button[aria-label*="TanStack"] { display: none !important; }';
+        '.tsqd-parent-container, button[aria-label*="Tanstack"], button[aria-label*="TanStack"] { display: none !important; } html { scroll-behavior: smooth; }';
       document.head.appendChild(style);
+
+      const o = document.createElement('div');
+      o.id = 'demo-fade-in';
+      Object.assign(o.style, {
+        position: 'fixed',
+        inset: '0',
+        background: '#02040a',
+        opacity: '1',
+        zIndex: '2147483646',
+        pointerEvents: 'none',
+        transition: 'opacity 500ms ease',
+      });
+      document.body.appendChild(o);
+      setTimeout(() => {
+        o.style.opacity = '0';
+        setTimeout(() => o.remove(), 600);
+      }, 250);
     });
   });
   const page = await context.newPage();
