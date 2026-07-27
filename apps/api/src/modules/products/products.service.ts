@@ -636,14 +636,14 @@ export class ProductsService {
           where: {
             organizationId: tenant.organizationId,
             deletedAt: null,
-            sku: { in: [...new Set(rows.map((row) => row.sku))] },
+            sku: { in: [...new Set(rows.map((row) => row.sku).filter((s): s is string => !!s))] },
           },
           select: { id: true, sku: true, name: true },
         }),
         tx.branch.findMany({
           where: {
             organizationId: tenant.organizationId,
-            code: { in: [...new Set(rows.map((row) => row.branchCode))] },
+            code: { in: [...new Set(rows.map((row) => row.branchCode).filter((c): c is string => !!c))] },
           },
           select: { id: true, code: true, name: true },
         }),
@@ -772,7 +772,8 @@ export class ProductsService {
           entityType: 'inventory',
           entityId: tenant.organizationId,
           summary: `Imported inventory: ${successCount} row${successCount === 1 ? '' : 's'} updated`,
-          metadata: afterData as Prisma.InputJsonObject,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          metadata: afterData as any,
         });
         await this.audit.record(tx, {
           action: 'inventory.imported',
@@ -836,7 +837,8 @@ export class ProductsService {
       metadata: {
         ...(input.before !== undefined ? { before: input.before } : {}),
         ...(input.after !== undefined ? { after: input.after } : {}),
-      } as Prisma.InputJsonObject,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any,
     });
     await this.audit.record(tx, {
       action: input.action,
